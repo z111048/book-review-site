@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>裁圖審查</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="lock">
+  <form id="lockform" autocomplete="off">
+    <h1>裁圖審查</h1>
+    <p class="muted">內容已加密，輸入密碼後在這台裝置上解密。密碼不會送出。</p>
+    <input id="pw" type="password" placeholder="密碼" autocomplete="current-password" required>
+    <button id="unlock" type="submit">解鎖</button>
+    <p id="lockmsg" role="alert"></p>
+  </form>
+</section>
+
+<section id="app" hidden>
+  <header id="bar">
+    <select id="book" aria-label="選書"></select>
+    <span id="pos"></span>
+    <span id="prog" class="muted"></span>
+    <span class="spacer"></span>
+    <label class="chk"><input type="checkbox" id="showbox" checked> 顯示框</label>
+    <button id="zoom" type="button" title="放大／縮回（Z）">放大</button>
+    <button id="export" type="button">匯出文字檔</button>
+    <button id="importbtn" type="button">匯入</button>
+    <input id="importfile" type="file" accept=".txt,text/plain" hidden>
+  </header>
+  <main id="main">
+    <div id="viewer">
+      <div id="stage">
+        <img id="img" alt="書頁">
+        <svg id="ov" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+        <div id="loading">解密中…</div>
+      </div>
+    </div>
+    <aside id="side">
+      <div id="status"></div>
+      <div class="row">
+        <button id="prev" type="button" title="上一頁（←）">← 上一頁</button>
+        <button id="next" type="button" title="下一頁（→）">下一頁 →</button>
+      </div>
+      <button id="ok" type="button" class="primary" title="空白鍵">這頁沒問題，下一頁（空白鍵）</button>
+      <button id="done" type="button" title="Enter">有問題已標完，下一頁（Enter）</button>
+      <button id="nextun" type="button" title="N">跳到下一個未審查頁（N）</button>
+      <p class="hint">漏截：在圖上<b>拖曳</b>畫出範圍。框有問題：<b>點框</b>再選問題。</p>
+      <div id="boxpanel" hidden>
+        <div id="boxsel"></div>
+        <div class="row wrap">
+          <button type="button" data-t="cut">切到圖／沒包到引線</button>
+          <button type="button" data-t="caption">包到圖說</button>
+          <button type="button" data-t="merge">多張併一框</button>
+          <button type="button" data-t="extra">不是圖</button>
+        </div>
+      </div>
+      <div class="row wrap">
+        <button id="order" type="button" title="O">順序錯（O）</button>
+        <button id="other" type="button">其他備註</button>
+        <button id="clear" type="button">清除本頁</button>
+      </div>
+      <ul id="items"></ul>
+      <details id="files"><summary>本頁圖檔</summary><ol id="filelist"></ol></details>
+      <p class="hint muted">進度存在這個瀏覽器裡；正式結果請用「匯出文字檔」。</p>
+    </aside>
+  </main>
+</section>
+<script src="app.js"></script>
+</body>
+</html>
