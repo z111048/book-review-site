@@ -33,6 +33,15 @@ const pageRec = (code, pdf, make) => {
   return b.p[pdf] || (make ? (b.p[pdf] = { r: 0, items: [] }) : null);
 };
 
+// 本輪重新裁切的頁（p.ver）：舊紀錄的版本不同＝需要重新審查；第一次動作時把舊紀錄移到 r.old、重新開始
+const stale = (p, r) => !!p.ver && (!r || r.v !== p.ver);
+const todo = (p, r) => !r || !r.r || stale(p, r);
+function curRec(make) {
+  const p = cur(); const r = pageRec(S.book.code, p.pdf, make);
+  if (r && make && p.ver && r.v !== p.ver) { if (r.r || r.items.length) r.old = { items: r.items, r: r.r }; r.items = []; r.r = 0; r.v = p.ver; }
+  return r;
+}
+
 // ---------- 解鎖（可記住密碼） ----------
 async function unlock(pw, remember) {
   const msg = $("#lockmsg"); msg.textContent = "解密中…"; $("#unlock").disabled = true;
@@ -73,11 +82,16 @@ function initApp() {
 }
 function bookStats(b) {
   const p = (S.rev[b.code] || { p: {} }).p; let done = 0, bad = 0;
-  for (const pg of b.pages) { const r = p[pg.pdf]; if (r && r.r) { done++; if (r.items.length) bad++; } }
-  return { done, bad, total: b.pages.length, sus: b.pages.filter((x) => (x.sus || 0) >= .3).length };
+  let chg = 0, chgDone = 0;
+  for (const pg of b.pages) {
+    const r = p[pg.pdf];
+    if (r && r.r && !stale(pg, r)) { done++; if (r.items.length) bad++; }
+    if (pg.ver) { chg++; if (!todo(pg, r)) chgDone++; }
+  }
+  return { done, bad, total: b.pages.length, sus: b.pages.filter((x) => (x.sus || 0) >= .3).length, chg, chgDone };
 }
 function refreshBookNames() {
-  [...$("#book").options].forEach((o, i) => { const b = S.books[i], s = bookStats(b); o.textContent = `${b.title}（${s.done}/${s.total}）`; });
+  [...$("#book").options].forEach((o, i) => { const b = S.books[i], s = bookStats(b); o.textContent = `${b.title}（${s.done}/${s.total}）` + (s.chg ? `［複查 ${s.chgDone}/${s.chg}］` : ""); });
 }
 function openBook(i, idx) {
   S.book = S.books[i]; S.idx = Math.min(Math.max(0, idx), S.book.pages.length - 1);
@@ -92,7 +106,9 @@ function match(p) {
     case "sus": return (p.sus || 0) >= .3;
     case "figs": return p.boxes.length > 0;
     case "todo": return !r || !r.r;
-    case "bad": return !!(r && r.items.length);
+    case "bad": return !!(r && r.items.length && !stale(p, r));
+    case "chg": return !!p.ver;
+    case "chgtodo": return !!p.ver && todo(p, r);
     default: return true;
   }
 }
@@ -185,22 +201,22 @@ $("#ov").addEventListener("pointerup", (e) => {
 
 // ---------- 判定 ----------
 function addItem(it, focus) {
-  const r = pageRec(S.book.code, cur().pdf, true); r.items.push(it); r.r = 1; dirty(); drawOverlay(); renderSide(); refreshBookNames();
+  const r = curRec(true); r.items.push(it); r.r = 1; dirty(); drawOverlay(); renderSide(); refreshBookNames();
   if (focus) { const ins = document.querySelectorAll("#items input"); if (ins.length) ins[ins.length - 1].focus(); }
 }
 function markOk() {
   const r = pageRec(S.book.code, cur().pdf);
-  if (r && r.items.length && !confirm("這頁已標了問題，確定改成「沒問題」並清除？")) return;
-  const n = pageRec(S.book.code, cur().pdf, true); n.items = []; n.r = 1; dirty(); refreshBookNames(); go(1);
+  if (r && r.items.length && !stale(cur(), r) && !confirm("這頁已標了問題，確定改成「沒問題」並清除？")) return;
+  const n = curRec(true); n.items = []; n.r = 1; dirty(); refreshBookNames(); go(1);
 }
-function markDone() { const r = pageRec(S.book.code, cur().pdf, true); r.r = 1; dirty(); refreshBookNames(); go(1); }
+function markDone() { const r = curRec(true); r.r = 1; dirty(); refreshBookNames(); go(1); }
 $("#ok").addEventListener("click", markOk); $("#mok").addEventListener("click", markOk);
 $("#done").addEventListener("click", markDone); $("#mdone").addEventListener("click", markDone);
 $("#prev").addEventListener("click", () => go(-1)); $("#mprev").addEventListener("click", () => go(-1));
 $("#next").addEventListener("click", () => go(1)); $("#mnext").addEventListener("click", () => go(1));
 function nextUnreviewed() {
   const p = (S.rev[S.book.code] || { p: {} }).p, N = S.book.pages.length;
-  for (let k = 1; k <= N; k++) { const i = (S.idx + k) % N, r = p[S.book.pages[i].pdf]; if (!r || !r.r) { S.idx = i; show(); return; } }
+  for (let k = 1; k <= N; k++) { const i = (S.idx + k) % N, pg = S.book.pages[i], r = p[pg.pdf]; if (todo(pg, r) && match(pg)) { S.idx = i; show(); return; } }
   alert("這本書每一頁都審查過了。");
 }
 document.querySelectorAll("#boxpanel [data-t]").forEach((btn) => btn.addEventListener("click", () => {
@@ -221,12 +237,15 @@ function toggleZoom() { S.zoom = !S.zoom; $("#viewer").classList.toggle("zoomed"
 const PH = { other: "說明問題（選填）", order: "正確順序，例如 2,1,3（選填）", merge: "幾張、怎麼分（選填）" };
 function renderSide() {
   const p = cur(), r = pageRec(S.book.code, p.pdf), st = $("#status");
-  if (!r || !r.r) { st.textContent = "尚未審查"; st.className = ""; }
+  if (stale(p, r)) { st.textContent = "本次已重新裁切，請重新審查"; st.className = ""; }
+  else if (!r || !r.r) { st.textContent = "尚未審查"; st.className = ""; }
   else if (!r.items.length) { st.textContent = "✓ 沒問題"; st.className = "ok"; }
   else { st.textContent = `✗ 有 ${r.items.length} 個問題`; st.className = "bad"; }
-  const sn = $("#susnote"); sn.hidden = !((p.sus || 0) >= .3);
-  if (!sn.hidden) sn.textContent = `⚠ 程式認為這頁可疑（${Math.round(p.sus * 100)}%），請特別留意漏截或引線。`;
-  const s = bookStats(S.book); $("#prog").textContent = `已審 ${s.done}/${s.total}，有問題 ${s.bad} 頁，可疑 ${s.sus} 頁`;
+  const sn = $("#susnote"), msg = [];
+  if (p.ver) msg.push("↻ 本頁已依審查結果重新裁切（12/04）" + (p.was ? "。你上次標的問題：" + p.was.join("；") : "") + "。請確認是否已修好。");
+  if ((p.sus || 0) >= .3 && !p.ver) msg.push(`⚠ 程式認為這頁可疑（${Math.round(p.sus * 100)}%），請特別留意漏截或引線。`);
+  sn.hidden = !msg.length; sn.textContent = msg.join("\n");
+  const s = bookStats(S.book); $("#prog").textContent = `已審 ${s.done}/${s.total}，有問題 ${s.bad} 頁，可疑 ${s.sus} 頁` + (s.chg ? `，重新裁切 ${s.chg} 頁（已複查 ${s.chgDone}）` : "");
   $("#boxpanel").hidden = !S.sel;
   if (S.sel) { const f = p.boxes.find((x) => x.n === S.sel); $("#boxsel").textContent = `第 ${S.sel} 框（${f ? f.file : ""}）的問題是？`; }
   const ul = $("#items"); ul.innerHTML = "";
@@ -275,7 +294,7 @@ function exportText() {
   for (const b of S.books) {
     const p = (S.rev[b.code] || { p: {} }).p;
     for (const pg of b.pages) {
-      const r = p[pg.pdf]; if (!r || !r.r) continue;
+      const r = p[pg.pdf]; if (!r || !r.r || stale(pg, r)) continue;   // 重新裁切後尚未複查的頁：舊紀錄不匯出
       const base = [b.code, pg.pdf, pg.label];
       if (!r.items.length) { L.push([...base, "ok", "", "", "", ""].join("\t")); n++; continue; }
       for (const it of r.items) {
@@ -310,12 +329,15 @@ function importText(text) {
   const lines = text.replace(/^﻿/, "").split(/\r?\n/);
   if (!/^# 裁圖審查結果 v1/.test(lines[0] || "")) throw new Error("不是本網頁匯出的檔案");
   const codes = new Set(S.books.map((b) => b.code)), rev = {}, books = new Set(); let pages = 0;
+  // 匯出時間晚於本輪重新裁切（2026-12-04T00:30Z 上線）的檔案，重新裁切頁的紀錄算新版（複查結果）
+  const tm = (lines[0].match(/匯出時間 (\S+)/) || [])[1], fresh = tm && new Date(tm) >= new Date("2026-12-04T00:30:00Z");
+  const pv = {}; for (const b of S.books) for (const pg of b.pages) if (pg.ver) pv[b.code + "/" + pg.pdf] = pg.ver;
   for (const ln of lines.slice(2)) {
     if (!ln.trim()) continue;
     const c = ln.split("\t"); const [code, pdf, , t, n, box, , note] = c;
     if (!codes.has(code) || !TYPES[t]) throw new Error("格式不符：" + ln.slice(0, 60));
     books.add(code); rev[code] = rev[code] || { p: {} };
-    const r = rev[code].p[pdf] || (pages++, (rev[code].p[pdf] = { r: 1, items: [] }));
+    const r = rev[code].p[pdf] || (pages++, (rev[code].p[pdf] = { r: 1, items: [], ...(fresh && pv[code + "/" + pdf] ? { v: pv[code + "/" + pdf] } : {}) }));
     if (t === "ok") continue;
     const it = { t }; if (n) it.n = +n; if (box) it.b = box.split(",").map(Number); if (note) it.note = note;
     r.items.push(it);

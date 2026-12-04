@@ -64,7 +64,7 @@ select { background: var(--panel); border: 1px solid var(--line); border-radius:
 #status.ok { color: var(--ok); }
 #status.bad { color: var(--bad); }
 .hint { margin: 0; font-size: 13px; }
-#susnote { color: var(--em); }
+#susnote { color: var(--em); white-space: pre-line; }
 #items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 #items li { display: grid; grid-template-columns: 1fr auto; gap: 4px 6px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
 #items li input { grid-column: 1 / -1; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: 15px; }
