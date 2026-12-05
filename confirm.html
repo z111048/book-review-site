@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>交貨確認</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="confirm.css">
+</head>
+<body>
+<section id="lock">
+  <form id="lockform" autocomplete="off">
+    <h1>交貨確認</h1>
+    <p class="muted">重新裁切過的頁，逐頁看交貨用的裁圖。內容已加密，輸入審查網站的密碼後在這台裝置上解密。</p>
+    <input id="pw" type="password" placeholder="密碼" autocomplete="current-password" required>
+    <label class="chk"><input type="checkbox" id="remember" checked> 在這台裝置記住密碼</label>
+    <button id="unlock" type="submit" class="primary">解鎖</button>
+    <p id="lockmsg" role="alert"></p>
+  </form>
+</section>
+
+<section id="app" hidden>
+  <header id="cbar">
+    <strong id="cpos"></strong>
+    <span id="cprog" class="muted"></span>
+    <span class="spacer"></span>
+    <select id="cfilter" aria-label="顯示哪些頁">
+      <option value="todo">只看還沒確認的</option>
+      <option value="bad">只看標了問題的</option>
+      <option value="all">全部 606 頁</option>
+    </select>
+    <button id="cexport" type="button">匯出結果</button>
+    <button id="cimport" type="button">匯入</button>
+    <input id="cimportfile" type="file" accept=".txt,text/plain" hidden>
+    <a href="./" class="navlink">回審查網站</a>
+  </header>
+  <div id="cnag" hidden></div>
+  <main id="cmain">
+    <section id="cpage" aria-label="原頁">
+      <div id="cstage"><img id="cimg" alt="原頁"><svg id="cov" viewBox="0 0 100 100" preserveAspectRatio="none"></svg><div id="clabs"></div><div id="cload">解密中…</div></div>
+    </section>
+    <section id="cside" aria-label="裁圖">
+      <div id="cnote" class="muted"></div>
+      <div id="ccrops"></div>
+      <div id="cpageitems"></div>
+      <div id="cactions">
+        <button id="cmiss" type="button">頁上有圖沒裁到…</button>
+        <button id="cok" type="button" class="primary">這頁全部 OK（空白鍵）</button>
+        <button id="cdone" type="button" class="em">問題標好了，下一頁（Enter）</button>
+        <div class="navrow">
+          <button id="cprev" type="button">← 上一頁</button>
+          <button id="cnext" type="button">下一頁 →</button>
+          <button id="cnexttodo" type="button">下一個沒確認的（N）</button>
+        </div>
+        <p class="muted keys">鍵盤：空白鍵＝全部 OK，Enter＝標好下一頁，←／→ 翻頁，N＝下一個沒確認的，點裁圖可放大。</p>
+      </div>
+    </section>
+  </main>
+</section>
+
+<div id="cbig" hidden><img alt="放大的裁圖"><p></p></div>
+<script src="confirm.js"></script>
+</body>
+</html>
