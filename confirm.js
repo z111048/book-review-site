@@ -4,7 +4,7 @@
 const $ = (s) => document.querySelector(s);
 const TYPES = { cut: "切到圖", big: "框太大／多框到東西", extra: "不是圖，要拿掉", text: "圖號／描述不對", other: "其他" };
 const PTYPES = { missing: "頁上有圖沒裁到", other: "其他" };
-const S = { key: null, cfg: null, list: [], i: 0, rev: {}, filter: "todo", cache: new Map(), hi: null };
+const S = { key: null, cfg: null, list: [], i: 0, rev: {}, filter: "todo", book: "", cache: new Map(), hi: null };
 let storeKey = "";
 const PWKEY = "bookreview:pw";
 const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -57,7 +57,11 @@ async function unlock(pw, remember) {
     storeKey = "confirm:" + S.cfg.salt; load();
     $("#pw").value = ""; $("#lock").hidden = true; $("#app").hidden = false; msg.textContent = "";
     $("#cfilter").querySelector('[value="all"]').textContent = `全部 ${S.list.length} 頁`;
+    $("#cfilter").querySelector('[value="chg"]').textContent = `只看重新裁切過的（${S.list.filter((p) => p.chg).length} 頁）`;
+    const bs = $("#cbook"); bs.length = 1;
+    for (const b of m.books) bs.add(new Option(`${b.title}（${b.pages.length} 頁）`, b.code));
     S.filter = (S.rev._last && S.rev._last.filter) || "todo"; $("#cfilter").value = S.filter;
+    S.book = (S.rev._last && S.rev._last.book) || ""; if (!m.books.some((b) => b.code === S.book)) S.book = ""; bs.value = S.book;
     const li = S.rev._last ? S.list.findIndex((p) => pkey(p) === S.rev._last.k) : -1;
     S.i = li >= 0 ? li : 0;
     if (!match(cur())) { const j = find(S.i - 1, 1); S.i = j >= 0 ? j : 0; }
@@ -72,7 +76,10 @@ $("#lockform").addEventListener("submit", (e) => { e.preventDefault(); unlock($(
 
 // ---------- 導覽 ----------
 const cur = () => S.list[S.i];
-function match(p) { return S.filter === "all" || (S.filter === "todo" ? !done(p) : hasBad(p)); }
+function match(p) {
+  if (S.book && p.code !== S.book) return false;
+  return S.filter === "all" || (S.filter === "todo" ? !done(p) : S.filter === "chg" ? !!p.chg : hasBad(p));
+}
 function find(i, d) { for (let k = i + d; k >= 0 && k < S.list.length; k += d) if (match(S.list[k])) return k; return -1; }
 function go(d) {
   const j = find(S.i, d);
@@ -81,11 +88,13 @@ function go(d) {
 }
 function nextTodo() {
   const N = S.list.length;
-  for (let k = 1; k <= N; k++) { const j = (S.i + k) % N; if (!done(S.list[j])) { S.i = j; show(); return; } }
-  flash(`${S.list.length} 頁都確認過了`);
+  for (let k = 1; k <= N; k++) { const j = (S.i + k) % N, p = S.list[j]; if (!done(p) && (!S.book || p.code === S.book)) { S.i = j; show(); return; } }
+  flash(S.book ? "這本書都確認過了" : `${S.list.length} 頁都確認過了`);
 }
 function flash(t) { const n = $("#cnote"); n.textContent = t; n.classList.add("flash"); setTimeout(() => { n.classList.remove("flash"); renderNote(); }, 1500); }
-$("#cfilter").addEventListener("change", () => { S.filter = $("#cfilter").value; if (!match(cur())) { const j = find(-1, 1); if (j >= 0) S.i = j; } show(); });
+function refilter() { if (!match(cur())) { const j = find(-1, 1); if (j >= 0) S.i = j; else flash("這個篩選沒有頁"); } show(); }
+$("#cfilter").addEventListener("change", () => { S.filter = $("#cfilter").value; refilter(); });
+$("#cbook").addEventListener("change", () => { S.book = $("#cbook").value; refilter(); });
 $("#cprev").addEventListener("click", () => go(-1));
 $("#cnext").addEventListener("click", () => go(1));
 $("#cnexttodo").addEventListener("click", nextTodo);
@@ -94,7 +103,9 @@ $("#cnexttodo").addEventListener("click", nextTodo);
 const NS = "http://www.w3.org/2000/svg";
 function progress() {
   const n = S.list.length, d = S.list.filter(done).length, b = S.list.filter(hasBad).length;
-  $("#cprog").textContent = `已確認 ${d}/${n}，標了問題 ${b} 頁`;
+  let t = `已確認 ${d}/${n}，標了問題 ${b} 頁`;
+  if (S.book) { const L = S.list.filter((p) => p.code === S.book); t += `（這本 ${L.filter(done).length}/${L.length}）`; }
+  $("#cprog").textContent = t;
 }
 function renderNote() {
   const p = cur(), r = rec(p);
@@ -103,7 +114,7 @@ function renderNote() {
 }
 async function show() {
   const p = cur(); S.hi = null;
-  S.rev._last = { k: pkey(p), filter: S.filter }; save();
+  S.rev._last = { k: pkey(p), filter: S.filter, book: S.book }; save();
   const lab = p.label === "-" ? "無頁碼" : `印刷頁 ${String(p.label).replace(/^0+(?=\d)/, "")}`;
   $("#cpos").textContent = `${p.title}｜成品第 ${p.pdf} 頁（${lab}）｜${S.i + 1}/${S.list.length}`;
   $("#cstage").style.setProperty("--ar", p.ar);
